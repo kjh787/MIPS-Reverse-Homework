@@ -1,0 +1,75 @@
+Mini MIPS Disassembler Report
+
+1. Architecture Description
+
+The program reads a text file containing 32-bit hexadecimal machine code instructions one per line. For each line it decodes the binary fields and prints the matching MIPS assembly mnemonic.
+
+The process has three stages. First the program reads a hex value from the file using fgets and sscanf. Then it decodes the instruction by extracting the opcode and looking up the matching mnemonic in a table. Finally it prints the assembly text to the screen.
+
+Two structs are used for the lookup tables:
+
+Instructions contains a string inst for the mnemonic, an int code for the opcode, and an int functionCode for the funct field. The functionCode is set to -1 for I-type instructions. An array instr[5] stores the five supported instructions.
+
+RegTable contains a string reg for the register name and an int address for the register number. An array registers[5] stores five registers ($t0, $t1, $t2, $s0, $s1). Register $0 is handled separately in the getRegName function.
+
+The decode logic checks the opcode first. If the opcode is 0 the instruction is R-type. The program extracts rs, rt, rd, and funct from the 32-bit word and searches instr[] for a matching function code. The output format is: inst rd, rs, rt.
+
+If the opcode is not 0 the instruction is I-type. The program extracts rs, rt, and the 16-bit immediate. It searches instr[] for a matching opcode. For lw and sw the output format is: inst rt, offset(rs). For addi the format is: inst rt, rs, immediate.
+
+2. Encoding Examples
+
+R-type example: add $t2, $t0, $t1 encoded as 0x01095020
+
+  opcode (bits 31-26): 000000 = 0, meaning R-type
+  rs     (bits 25-21): 01000  = 8, which is $t0
+  rt     (bits 20-16): 01001  = 9, which is $t1
+  rd     (bits 15-11): 01010  = 10, which is $t2
+  shamt  (bits 10-6):  00000  = 0, unused
+  funct  (bits 5-0):   100000 = 32, which is add
+
+I-type example: addi $t0, $0, 10 encoded as 0x2008000a
+
+  opcode (bits 31-26): 001000             = 8, which is addi
+  rs     (bits 25-21): 00000              = 0, which is $0
+  rt     (bits 20-16): 01000              = 8, which is $t0
+  imm    (bits 15-0):  0000000000001010   = 10
+
+I-type example: sw $t2, 256($0) encoded as 0xac0a0100
+
+  opcode (bits 31-26): 101011             = 43, which is sw
+  rs     (bits 25-21): 00000              = 0, which is $0
+  rt     (bits 20-16): 01010              = 10, which is $t2
+  imm    (bits 15-0):  0000000100000000   = 256, the offset
+
+3. Testing Evidence
+
+Test case 1 (test1.txt):
+
+  Input:          Output:
+  0x2008000a      addi $t0, $0, 10
+  0x20090001      addi $t1, $0, 1
+  0x01095020      add $t2, $t0, $t1
+  0xac0a0100      sw $t2, 256($0)
+
+All four instructions decoded correctly.
+
+Test case 2 (test2.txt):
+
+  Input:          Output:
+  0x01004020      add $t0, $t0, $0
+  0x21080005      addi $t0, $t0, 5
+  0x01094822      sub $t1, $t0, $t1
+  0x8C080004      lw $t0, 4($0)
+  0xAC090008      sw $t1, 8($0)
+
+All five instructions decoded correctly.
+
+Both test cases together exercise all five supported instruction types (add, sub, addi, lw, sw). Each decoded output was verified by hand against the MIPS instruction encoding reference.
+
+4. Challenges and Limitations
+
+One challenge was handling the signed immediate field. The lower 16 bits of an I-type instruction represent a signed value in two's complement. Casting the extracted bits to int16_t handles sign extension correctly so that negative offsets display properly.
+
+Another challenge was that both add and sub share opcode 0. The program has to look at the 6-bit function code field to tell them apart. The Instructions struct includes a functionCode field for this reason.
+
+The program has several limitations. It only supports MIPS instructions. J-type are not handled. Only some of the registers are in the lookup table, so an instruction using a register like $a0 would print $? instead of the correct name. The program does not handle pseudo-instructions like move or li, and branch or jump targets are shown as raw numbers rather than symbolic labels.
